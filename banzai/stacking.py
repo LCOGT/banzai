@@ -63,8 +63,7 @@ def stack_has_timed_out(stack_row, timeout_minutes, now=None):
 def publish_products(runtime_context, fits_path, thumbnail_paths, thumbnail_metadata=None):
     """Tell the site shipper about smartstack products: a final FITS file with its JPEGs, or preview JPEGs alone.
 
-    A preview has no FITS file, so it passes ``fits_path=None`` and the ``thumbnail_metadata`` the shipper would
-    otherwise read from the FITS header.
+    Pass ``thumbnail_metadata`` only for preview JPEGs, which have no FITS file for the shipper to read it from.
     """
     post_to_shipper_queue(
         runtime_context.broker_url,

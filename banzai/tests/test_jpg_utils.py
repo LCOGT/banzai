@@ -8,19 +8,35 @@ pytestmark = pytest.mark.smart_stacking
 
 STACK_SHAPE = (120, 160)
 BRIGHT_STAR = (30, 40)
+SKY = 100.0
+SUB_NOISE = 10.0
+# An extended object half a sub's noise above the sky: invisible in one sub, clear in a full stack.
+FAINT_OBJECT = (slice(60, 76), slice(20, 36))
 
 
-def make_stack(n_frames=8, seed=1):
-    """A pixel sum of n noisy subs, like build_stacked_frame makes: flat sky plus a bright and a faint star."""
-    rng = np.random.default_rng(seed)
-    subs = rng.normal(100.0, 10.0, size=(n_frames, *STACK_SHAPE))
+def make_subs(n_frames):
+    """Noisy subs of flat sky plus a bright star, a fainter star and a faint extended object."""
+    rng = np.random.default_rng(1)
+    subs = rng.normal(SKY, SUB_NOISE, size=(n_frames, *STACK_SHAPE))
     subs[:, BRIGHT_STAR[0], BRIGHT_STAR[1]] += 20000.0
     subs[:, 80, 100] += 2000.0
-    return subs.sum(axis=0)
+    subs[:, FAINT_OBJECT[0], FAINT_OBJECT[1]] += 0.5 * SUB_NOISE
+    return subs
 
 
-def background_level(display_image):
-    return float(np.median(display_image))
+def make_stack(n_frames):
+    """A pixel sum of n subs, like build_stacked_frame makes."""
+    return make_subs(n_frames).sum(axis=0)
+
+
+def stack_noise(n_frames):
+    """Random noise of a pixel sum of n subs."""
+    return SUB_NOISE * np.sqrt(n_frames)
+
+
+def region_level(display_image, region):
+    """Median display level of a region given in data coordinates (stretch_for_display flips the image)."""
+    return float(np.median(np.flipud(display_image)[region]))
 
 
 def test_stretch_for_display_returns_uint8_2d():
@@ -46,10 +62,9 @@ def test_block_average():
 @pytest.mark.parametrize('data', [np.full((5, 7), np.nan), np.full((5, 7), 3.0), np.zeros((5, 7))],
                          ids=['all-nan', 'constant', 'all-zero'])
 def test_stretch_for_display_featureless_input_is_black(data):
-    for progress in (0.5, 1.0):
-        display_image = jpg_utils.stretch_for_display(data, progress=progress)
+    display_image = jpg_utils.stretch_for_display(data)
 
-        np.testing.assert_array_equal(display_image, np.zeros((5, 7), dtype=np.uint8))
+    np.testing.assert_array_equal(display_image, np.zeros((5, 7), dtype=np.uint8))
 
 
 def test_stretch_for_display_nan_speckle_matches_median_fill():
@@ -64,27 +79,36 @@ def test_stretch_for_display_nan_speckle_matches_median_fill():
     np.testing.assert_array_equal(display_image, expected_image)
 
 
-def test_stretch_for_display_brightens_with_progress():
-    stack = make_stack()
+def test_sky_stays_fixed_while_a_faint_object_grows_in():
+    subs = make_subs(16)
+    previews = [jpg_utils.stretch_for_display(subs[:n].sum(axis=0)) for n in (1, 4, 16)]
 
-    previews = [jpg_utils.stretch_for_display(stack, progress=progress) for progress in (0.125, 0.25, 0.5, 1.0)]
-
-    levels = [background_level(preview) for preview in previews]
-    assert all(earlier < later for earlier, later in zip(levels, levels[1:])), levels
-    # The earliest preview is dark, but a bright star already shows.
+    # The sky sits at the target grey level in every preview, so only the light collected changes.
+    for preview in previews:
+        assert np.median(preview) == pytest.approx(jpg_utils.TARGET_BACKGROUND * 255, abs=1.5)
+    object_levels = [region_level(preview, FAINT_OBJECT) for preview in previews]
+    assert all(earlier < later for earlier, later in zip(object_levels, object_levels[1:])), object_levels
+    # The first preview already shows the bright star.
     assert previews[0][STACK_SHAPE[0] - 1 - BRIGHT_STAR[0], BRIGHT_STAR[1]] > 128
-    # A finished stack has its sky at the target grey level, and extra subs change nothing.
-    assert levels[-1] == pytest.approx(jpg_utils.TARGET_BACKGROUND * 255, abs=1)
-    np.testing.assert_array_equal(jpg_utils.stretch_for_display(stack, progress=1.5), previews[-1])
+    # Black sits a few noise sigmas below the sky, so little of the sky is clipped to zero.
+    assert np.mean(previews[-1] == 0) < 0.01
 
 
-def test_stretch_for_display_is_independent_of_stack_scale():
-    stack = make_stack()
+def test_sky_reference_is_the_darkest_sky_not_the_median():
+    stack = make_stack(8)
+    # Extended emission over the left 60% of the frame, so the median pixel lands on it rather than on empty sky.
+    stack[:, :96] += 3 * stack_noise(8)
 
-    from_sum = jpg_utils.stretch_for_display(stack, progress=0.25).astype(int)
-    from_mean = jpg_utils.stretch_for_display(stack / 8, progress=0.25).astype(int)
+    display_image = jpg_utils.stretch_for_display(stack)
 
-    np.testing.assert_allclose(from_sum, from_mean, atol=1)
+    empty_sky = (slice(0, STACK_SHAPE[0]), slice(120, STACK_SHAPE[1]))
+    emission = (slice(0, STACK_SHAPE[0]), slice(0, 90))
+    assert region_level(display_image, empty_sky) == pytest.approx(jpg_utils.TARGET_BACKGROUND * 255, abs=1.5)
+    assert region_level(display_image, emission) > region_level(display_image, empty_sky) + 10
+
+
+def test_estimate_noise_ignores_stars_and_faint_objects():
+    assert jpg_utils.estimate_noise(make_stack(8)) == pytest.approx(stack_noise(8), rel=0.1)
 
 
 @pytest.mark.parametrize(

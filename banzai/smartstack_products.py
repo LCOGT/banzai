@@ -184,28 +184,13 @@ def build_thumbnail_metadata(output_frame):
     return metadata
 
 
-def preview_progress(output_frame):
-    """Return the fraction of the stack's planned subs that are in ``output_frame``.
-
-    Returns 1.0 when the header does not give a usable NCOMBINE and FRMTOTAL, so the preview falls back to the
-    stretch a finished stack gets.
-    """
-    header = output_frame.primary_hdu.meta
-    n_stacked = header.get('NCOMBINE')
-    n_planned = header.get('FRMTOTAL')
-    if not n_stacked or not n_planned or n_stacked < 0 or n_planned < 0:
-        return 1.0
-    return n_stacked / n_planned
-
-
-def render_jpgs(output_frame, runtime_context, progress=1.0):
+def render_jpgs(output_frame, runtime_context):
     """Write the stack's JPEGs and return their paths keyed by thumbnail name, ready for the shipper message."""
     output_directory = output_frame.get_output_directory(runtime_context)
     os.makedirs(output_directory, exist_ok=True)
     basename = fits_basename(output_frame.filename)
     # Stretch at twice the largest JPEG so the resize down to each one has pixels to average.
-    display_image = stretch_for_display(output_frame['SCI'].data, max_size=2 * max(THUMBNAIL_SIZES.values()),
-                                        progress=progress)
+    display_image = stretch_for_display(output_frame['SCI'].data, max_size=2 * max(THUMBNAIL_SIZES.values()))
     thumbnail_paths = {}
     for name, size in THUMBNAIL_SIZES.items():
         thumbnail_paths[name] = os.path.join(output_directory, f'{basename}-{name}.jpg')
@@ -221,7 +206,7 @@ def run_preview(stackframes, runtime_context, stack_id):
     """
     output_frame = build_stacked_frame(stackframes, runtime_context, stack_id)
     thumbnail_metadata = build_thumbnail_metadata(output_frame)
-    thumbnail_paths = render_jpgs(output_frame, runtime_context, progress=preview_progress(output_frame))
+    thumbnail_paths = render_jpgs(output_frame, runtime_context)
     logger.debug('Rendered smartstack preview', image=output_frame, extra_tags={'stack_id': stack_id})
     return thumbnail_paths, thumbnail_metadata
 
