@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 from PIL import Image
+from scipy.stats import median_abs_deviation
 
 
 # The sky's display level, as a fraction of full scale. It is the same in every preview of a stack, so only the
@@ -29,8 +30,7 @@ def estimate_noise(data):
     differences = differences[np.isfinite(differences)]
     if differences.size == 0:
         return 0.0
-    median_absolute_deviation = np.median(np.abs(differences - np.median(differences)))
-    return float(1.4826 * median_absolute_deviation / math.sqrt(2))
+    return float(median_abs_deviation(differences, scale='normal') / math.sqrt(2))
 
 
 def dark_sky_level(data):

@@ -177,7 +177,7 @@ Smartstack does not align or resample images. The input arrays must already line
 
 Input filenames are expected to end in `-n09.fits` or `-n09.fits.fz`.
 
-- **Preview:** waits for logical frame 1 so the filename does not change. It writes a small JPEG of up to 300 pixels and a large JPEG of up to 900 pixels. Each preview replaces the same files. The shipper message has `fits: null` and includes `thumbnail_metadata`. Previews and the final JPEGs get the same stretch. The darkest empty sky is held at the same grey level (5% of full scale), and black sits 2.8 noise sigmas below it, using noise measured from the image. As subs arrive, the noise stays the same on screen while faint signal grows in.
+- **Preview:** waits for logical frame 1 so the filename does not change. It writes a small JPEG of up to 300 pixels and a large JPEG of up to 900 pixels. Each preview replaces the same files. The shipper message has `fits: null` and includes `thumbnail_metadata`. Previews and the final JPEGs get the same stretch. The darkest empty sky is held at the same grey level (5% of full scale), and black sits 2.8 noise sigmas below it, using noise measured from the image. As subs arrive, the noise stays almost the same on screen while faint signal grows in.
 - **Final:** writes an `e45` FITS and replaces the same two JPEGs. A timed-out stack that never received frame 1 uses its lowest-numbered frame instead.
 
 For example:
