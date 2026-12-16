@@ -721,7 +721,7 @@ per instrument.
 
 - Update celery task visibility timeout to 24h to avoid re-scheduling stacking tasks that do not complete within an hour.
   This addresses the issue of creating multiple calibration stacks within seconds of each other.
-- <https://docs.celeryproject.org/en/latest/getting-started/brokers/redis.html#id1>
+- <https://docs.celeryq.dev/en/latest/getting-started/backends-and-brokers/redis.html>
 
 0.27.5 (2019-12-11)
 -------------------
